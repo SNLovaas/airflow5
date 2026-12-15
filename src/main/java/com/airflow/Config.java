@@ -1,0 +1,74 @@
+package com.airflow;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** All user settings. Saved as config/airflow/config.json. */
+public final class Config {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    public static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("airflow");
+    private static final Path FILE = DIR.resolve("config.json");
+
+    public int version = 2;                    // settings version, used to migrate older config files
+
+    // Feature toggles
+    public boolean trackerEnabled = true;
+    public boolean hudVisible = true;
+    public boolean fusionEnabled = true;
+    public boolean onlyOnHypixel = true;
+    public boolean debugChatLog = false;
+
+    // High Class Archfiend Helmet tracker
+    public boolean showTotalMode = false;      // false = this session, true = all time
+    public long minItemValue = 5_000_000L;     // items worth less than this (each) are ignored
+    public int maxRows = 8;                    // rows shown per section on screen
+    public int hudX = 10, hudY = 60;
+    public float hudScale = 1.0f;
+    // Lowest BIN feed: flat JSON map of item ID -> price (same feed other SkyBlock mods use).
+    public String lowestBinUrl = "https://api.eliteskyblock.com/resources/auctions/neu";
+
+    // Fusion flip settings
+    public boolean sellInstantly = false;      // true = Insta Sell, false = Sell Offer (how most people sell shards)
+    public double bazaarTaxPercent = 1.0;      // 1.25 base, lower with the Bazaar Flipper (Community Shop) upgrades
+    public int refreshSeconds = 60;
+    public double marketShare = 0.10;          // share of the weekly Bazaar volume you expect to get (0-1)
+    public double minFusionsPerHour = 1.0;     // hide flips the market can't support at least this often
+    public long budget = 0;                    // coins you want to flip with; 0 = no limit
+    public int maxChain = 1;                   // 1 = buy both inputs, 2-4 = inputs may be fused too (longer chains)
+    public double instaBuySpreadPercent = 3.0; // shopping list: insta buy a shard when buy order saves less than this %
+    // Recipe data from SkyShards. A copy is bundled in the jar, this only refreshes it.
+    public String fusionDataUrl = "https://skyshards.com/fusion-data.json";
+
+    public static Config load() {
+        try {
+            if (Files.exists(FILE)) {
+                Config c = GSON.fromJson(Files.readString(FILE), Config.class);
+                if (c != null) {
+                    // Older versions used a different lowest BIN feed; move them to the current one.
+                    if (c.lowestBinUrl == null || c.lowestBinUrl.contains("skytools.app")) {
+                        c.lowestBinUrl = new Config().lowestBinUrl;
+                        c.save();
+                    }
+                    if (c.fusionDataUrl == null) c.fusionDataUrl = new Config().fusionDataUrl;
+                    // v2: fusion outputs are sold as Sell Offers and the tax can be typed in (default 1%).
+                    if (c.version < 2) { c.version = 2; c.sellInstantly = false; c.bazaarTaxPercent = 1.0; c.save(); }
+                    return c;
+                }
+            }
+        } catch (Exception e) { AirflowClient.LOGGER.warn("Could not read config, using defaults", e); }
+        Config c = new Config();
+        c.save();
+        return c;
+    }
+
+    public void save() {
+        try {
+            Files.createDirectories(DIR);
+            Files.writeString(FILE, GSON.toJson(this));
+        } catch (Exception e) { AirflowClient.LOGGER.warn("Could not save config", e); }
+    }
+}
